@@ -207,7 +207,11 @@ def synthesize_gemini_cue(
                 raise
             is_rate_limit = "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower()
             is_bad_len = "Runaway TTS duration" in msg or "Truncated TTS duration" in msg
-            if attempt < max_retries and (is_rate_limit or is_bad_len or "503" in msg or "500" in msg):
+            is_transient_net = any(
+                k in msg.lower() or k in type(err).__name__.lower()
+                for k in ("remoteprotocol", "incomplete chunked", "timeout", "connection", "503", "500", "502", "504", "eof")
+            )
+            if attempt < max_retries and (is_rate_limit or is_bad_len or is_transient_net):
                 wait_sec = 22 if is_rate_limit else 5 * attempt
                 print(
                     f"    ! Retry {attempt}/{max_retries} for {cue['sectionId']} after {wait_sec}s ({msg[:90]})",

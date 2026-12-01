@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { KIND_LABEL, getLibraryEntry } from "@/content/catalog";
-import { getLessonAudio } from "@/content/audio";
+import type { LessonAudioGuide } from "@/content/audio/types";
 import type { Lesson } from "@/content/types";
 import { assetPath } from "@/lib/assetPath";
 import {
@@ -19,7 +19,7 @@ import { AlertTriangle, BookOpen, Check, Circle, Eye, EyeOff, LessonGlyph, ListT
 import { RichText } from "../RichText";
 import { Sheet } from "../Sheet";
 import { useGlossary } from "../Glossary";
-import { AudioTeacherDock, AudioTeacherIntro, useAudioTeacher } from "./AudioTeacherBar";
+import { AudioTeacherDock, AudioTeacherIntro, resolveAudioSrc, useAudioTeacher } from "./AudioTeacherBar";
 import { BigPicture } from "./BigPicture";
 import { useLessonStatus } from "./CompleteButton";
 import { Concepts } from "./Concepts";
@@ -92,14 +92,43 @@ const SIZE_LABELS: Array<{ value: ReadingSize; label: string; aria: string }> = 
   { value: "lg", label: "A+", aria: "ขนาดตัวอักษรใหญ่" },
 ];
 
-export function LessonView({ lesson }: { lesson: Lesson }) {
+export function LessonView({
+  lesson,
+  audioGuide,
+  audioVerified = false,
+}: {
+  lesson: Lesson;
+  audioGuide?: LessonAudioGuide;
+  audioVerified?: boolean;
+}) {
   const { openIndex } = useGlossary();
   const [tocOpen, setTocOpen] = useState(false);
   const [scrollPct, setScrollPct] = useState(0);
+  const [remoteAudioReady, setRemoteAudioReady] = useState(false);
   const tocTitleId = useId();
   const libraryEntry = getLibraryEntry(lesson.day);
-  const audioGuide = getLessonAudio(lesson.id);
-  const audio = useAudioTeacher(audioGuide);
+
+  // Auto-detect newly synthesized lessons on Supabase Storage (d010–d180) without requiring a redeploy!
+  useEffect(() => {
+    if (audioVerified || !audioGuide || audioGuide.cues.length === 0) return;
+    let active = true;
+    const lastCue = audioGuide.cues[audioGuide.cues.length - 1];
+    const probeUrl = resolveAudioSrc(lastCue.src);
+    if (!probeUrl.startsWith("http")) return;
+    fetch(probeUrl, { method: "HEAD" })
+      .then((res) => {
+        if (active && res.ok) setRemoteAudioReady(true);
+      })
+      .catch(() => {
+        /* audio not uploaded yet */
+      });
+    return () => {
+      active = false;
+    };
+  }, [audioGuide, audioVerified]);
+
+  const activeAudioGuide = audioVerified || remoteAudioReady ? audioGuide : undefined;
+  const audio = useAudioTeacher(activeAudioGuide);
   const speakingId = audio?.activeSectionId ?? null;
 
   const hydrated = useHydrated();

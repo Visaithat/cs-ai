@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { LessonView } from "@/components/lesson/LessonView";
 import { LessonPreview } from "@/components/library/LessonPreview";
 import { LESSON_ROUTE_IDS, resolveLessonRoute } from "@/content";
+import { loadLessonAudioForPage } from "@/content/audio/loader";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -32,6 +33,9 @@ export default async function LessonPage({ params }: PageProps) {
   const { id } = await params;
   const route = resolveLessonRoute(id);
   if (!route) notFound();
-  if (route.kind === "authored") return <LessonView lesson={route.lesson} />;
+  if (route.kind === "authored") {
+    const { guide, verified } = loadLessonAudioForPage(route.lesson.id);
+    return <LessonView lesson={route.lesson} audioGuide={guide} audioVerified={verified} />;
+  }
   return <LessonPreview entry={route.entry} />;
 }

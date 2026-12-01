@@ -25,7 +25,7 @@ const SUPABASE_AUDIO_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL
   ? `${process.env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/+$/, "")}/storage/v1/object/public/lesson-audio`
   : null;
 
-function resolveAudioSrc(src: string): string {
+export function resolveAudioSrc(src: string): string {
   if (SUPABASE_AUDIO_BASE && src.startsWith("/audio/")) {
     return `${SUPABASE_AUDIO_BASE}/${src.slice("/audio/".length)}`;
   }
