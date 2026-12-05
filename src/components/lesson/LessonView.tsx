@@ -104,30 +104,42 @@ export function LessonView({
   const { openIndex } = useGlossary();
   const [tocOpen, setTocOpen] = useState(false);
   const [scrollPct, setScrollPct] = useState(0);
-  const [remoteAudioReady, setRemoteAudioReady] = useState(false);
+  // `src` of every cue confirmed to exist on Supabase Storage (null until the probe finishes).
+  const [availableSrcs, setAvailableSrcs] = useState<Set<string> | null>(null);
   const tocTitleId = useId();
   const libraryEntry = getLibraryEntry(lesson.day);
 
-  // Auto-detect newly synthesized lessons on Supabase Storage (d010–d180) without requiring a redeploy!
+  // Probe every cue on Supabase Storage so each section with synthesized audio unlocks its own
+  // "listen" button as soon as its MP3 is uploaded — no redeploy, and no need for the whole lesson
+  // to be finished first.
   useEffect(() => {
-    if (audioVerified || !audioGuide || audioGuide.cues.length === 0) return;
+    if (!audioGuide || audioGuide.cues.length === 0) return;
+    if (!resolveAudioSrc(audioGuide.cues[0].src).startsWith("http")) return;
     let active = true;
-    const lastCue = audioGuide.cues[audioGuide.cues.length - 1];
-    const probeUrl = resolveAudioSrc(lastCue.src);
-    if (!probeUrl.startsWith("http")) return;
-    fetch(probeUrl, { method: "HEAD" })
-      .then((res) => {
-        if (active && res.ok) setRemoteAudioReady(true);
-      })
-      .catch(() => {
-        /* audio not uploaded yet */
-      });
+    Promise.all(
+      audioGuide.cues.map(async (cue) => {
+        try {
+          const res = await fetch(resolveAudioSrc(cue.src), { method: "HEAD", cache: "no-store" });
+          return res.ok ? cue.src : null;
+        } catch {
+          return undefined; // network failure: unknown, not "missing"
+        }
+      }),
+    ).then((results) => {
+      if (!active || results.every((r) => r === undefined)) return;
+      setAvailableSrcs(new Set(results.filter((r): r is string => typeof r === "string")));
+    });
     return () => {
       active = false;
     };
-  }, [audioGuide, audioVerified]);
+  }, [audioGuide]);
 
-  const activeAudioGuide = audioVerified || remoteAudioReady ? audioGuide : undefined;
+  const activeAudioGuide = useMemo<LessonAudioGuide | undefined>(() => {
+    if (!audioGuide) return undefined;
+    if (!availableSrcs) return audioVerified ? audioGuide : undefined;
+    const cues = audioGuide.cues.filter((cue) => availableSrcs.has(cue.src));
+    return cues.length > 0 ? { ...audioGuide, cues } : undefined;
+  }, [audioGuide, audioVerified, availableSrcs]);
   const audio = useAudioTeacher(activeAudioGuide);
   const speakingId = audio?.activeSectionId ?? null;
 
@@ -189,7 +201,7 @@ export function LessonView({
 
   const audioSectionProps = (sectionId: string) => ({
     speaking: speakingId === sectionId,
-    hasAudio: Boolean(audio),
+    hasAudio: Boolean(audio?.guide.cues.some((cue) => cue.sectionId === sectionId)),
     onListen: audio ? () => audio.playSection(sectionId) : undefined,
   });
 

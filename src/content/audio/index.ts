@@ -7,6 +7,9 @@ import { d006Audio } from "./d006";
 import { d007Audio } from "./d007";
 import { d008Audio } from "./d008";
 import { d009Audio } from "./d009";
+import { d010Audio } from "./d010";
+import { d011Audio } from "./d011";
+import { d012Audio } from "./d012";
 import type { LessonAudioGuide } from "./types";
 
 export const LESSON_AUDIO: Record<string, LessonAudioGuide> = {
@@ -19,6 +22,9 @@ export const LESSON_AUDIO: Record<string, LessonAudioGuide> = {
   [d007Audio.lessonId]: d007Audio,
   [d008Audio.lessonId]: d008Audio,
   [d009Audio.lessonId]: d009Audio,
+  [d010Audio.lessonId]: d010Audio,
+  [d011Audio.lessonId]: d011Audio,
+  [d012Audio.lessonId]: d012Audio,
 };
 
 export function getLessonAudio(lessonId: string): LessonAudioGuide | undefined {

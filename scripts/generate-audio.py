@@ -266,6 +266,19 @@ def run_gemini(
         rel = cue["src"].lstrip("/")
         obj_key = rel.removeprefix("audio/")
         out_file = ROOT / "public" / rel
+        if upload_supabase and obj_key not in cloud_gemini_set and is_gemini_mp3(out_file):
+            # Already synthesized locally but never uploaded: push it instead of skipping, otherwise the
+            # deployed site (which only plays from Supabase) would keep a permanent hole in this lesson.
+            upload_mp3_to_supabase(rel, out_file)
+            size = out_file.stat().st_size
+            total += size
+            cloud_status["gemini128k"].append(obj_key)
+            save_cloud_status(cloud_status)
+            cloud_gemini_set.add(obj_key)
+            if prune_local:
+                out_file.unlink()
+            print(f"  [{idx}/{len(cues)}] UPLOADED local Gemini 128k -> supabase://{SUPABASE_AUDIO_BUCKET}/{obj_key}  ({size / 1024:.1f} KB)", flush=True)
+            continue
         if skip_gemini and (obj_key in cloud_gemini_set or is_gemini_mp3(out_file)):
             size = out_file.stat().st_size if out_file.exists() else 0
             total += size
@@ -467,7 +480,7 @@ def main() -> None:
             # Fast-skip entire lesson without instantiating client when all cues are already Gemini 128k
             if args.skip_gemini and all(
                 (c["src"].lstrip("/").removeprefix("audio/") in cloud_gemini)
-                or is_gemini_mp3(ROOT / "public" / c["src"].lstrip("/"))
+                or (not args.upload_supabase and is_gemini_mp3(ROOT / "public" / c["src"].lstrip("/")))
                 for c in cues
             ):
                 continue
